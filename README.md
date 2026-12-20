@@ -4,13 +4,12 @@
 
 ## 特性
 
-- **双通道可切换**（`config/smtp-api.properties` 的 `mode`）：
-  - `formsubmit`（默认）：免密邮件中继，无需发件账号。收件人需先在 [formsubmit.co](https://formsubmit.co) 验证一次。
-  - `smtp`：标准 SMTP 协议（SSL 465 / STARTTLS 587），填服务器/端口/账号/授权码即可。
+- **双通道可切换**：`formsubmit`（免密中继，默认）/ 标准 SMTP（SSL 465 / STARTTLS 587）。
+- **1.1-alpha1 新增：游戏内配置界面（P 键）**：可视化切换通道、填服务器/账号/授权码、一键测试发送，无需手改 properties。
+- **1.1-alpha1 新增：多邮箱服务商预设**：网易 163/yeah.net/126、QQ、Gmail、Outlook、腾讯企业邮，一键填入 host/port/ssl。
 - **异步发送**：守护线程执行，永不阻塞游戏主线程。
-- **零重依赖**：不打包 JavaMail，只用 JDK 内置 HttpClient + 手写 SMTP 协议。
-- **安全**：凭据绝不打印、不写日志。
-- **可选前置**：调用方用反射接入时，即使不装本模组也能降级运行。
+- **零重依赖**：只用 JDK HttpClient + 手写 SMTP 协议（配置 GUI 需 Fabric API）。
+- **安全**：凭据绝不打印、不写日志；密码框遮蔽显示。
 
 ## 接入方式
 
@@ -23,27 +22,25 @@ SmtpApi.send("someone@example.com", "标题", "正文",
 
 ## 配置
 
-首次启动生成 `config/smtp-api.properties`：
+按 **P** 键打开配置界面，或首次启动后编辑 `config/smtp-api.properties`：
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `mode` | `formsubmit` | 发件通道：`formsubmit` / `smtp` |
+| `mode` | `formsubmit` | `formsubmit` / `smtp` |
 | `recipient` | `abcdefgabcdefg2026@yeah.net` | 默认收件人 |
-| `formsubmit.endpoint` | `https://formsubmit.co/ajax/` | FormSubmit AJAX 端点前缀 |
-| `smtp.host` | `smtp.yeah.net` | SMTP 服务器 |
-| `smtp.port` | `465` | SMTP 端口 |
-| `smtp.user` / `smtp.password` | 空 | SMTP 账号 / 授权码 |
-| `smtp.from` | 空（同 user） | 发件人地址 |
-| `smtp.ssl` | `true` | 465 用 true；587 用 false（STARTTLS） |
-| `timeout.ms` | `10000` | 连接/读取超时 |
+| `smtp.host` / `smtp.port` / `smtp.ssl` | 网易 465 SSL | 由服务商预设一键填入 |
+| `smtp.user` / `smtp.password` | 空 | 账号 / 授权码 |
+| `smtp.from` | 空（同 user） | 发件人 |
+
+FormSubmit 模式需收件人先在 formsubmit.co 验证一次。
 
 ## 兼容
 
-Minecraft 1.20.1 / Fabric Loader 0.15.11+ / Java 17。作为前置库，无 Fabric API 依赖。
+Minecraft 1.20.1 / Fabric Loader 0.15.11+ / Fabric API / Java 17。
 
 ## 使用方
 
-- [StarCore Tech](https://github.com/Chentiansuing/StarCore-Tech) —— 1.2.1-prerelease2 起，配置菜单的"联系作者"通过本模组真发邮件。
+- [StarCore Tech](https://github.com/Chentiansuing/StarCore-Tech) 1.2.1 起，配置菜单的"联系作者"通过本模组真发邮件。
 
 ## 许可
 

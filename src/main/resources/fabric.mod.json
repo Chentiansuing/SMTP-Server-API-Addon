@@ -9,11 +9,13 @@
   "license": "Apache-2.0",
   "environment": "*",
   "entrypoints": {
-    "main": [ "com.owner.smtpapi.SmtpApiMod" ]
+    "main": [ "com.owner.smtpapi.SmtpApiMod" ],
+    "client": [ "com.owner.smtpapi.client.SmtpClientMod" ]
   },
   "depends": {
     "fabricloader": ">=0.15.0",
     "minecraft": "~1.20.1",
-    "java": ">=17"
+    "java": ">=17",
+    "fabric-api": "*"
   }
 }
