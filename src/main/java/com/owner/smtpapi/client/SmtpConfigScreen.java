@@ -16,7 +16,7 @@ import net.minecraft.text.Text;
  */
 public final class SmtpConfigScreen extends Screen {
 
-    private static final int W = 420, H = 290;
+    private static final int W = 420, H = 320;
     private int px, py;
 
     private TextFieldWidget recipient, host, port, user, password, from;
@@ -58,6 +58,12 @@ public final class SmtpConfigScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("§c返回"), b ->
                 MinecraftClient.getInstance().setScreen(null))
                 .dimensions(px + 220, py + 202, 90, 20).build());
+        // 1.1-alpha2: 历史/队列查看 + 队列发送
+        addDrawableChild(ButtonWidget.builder(Text.literal("§6发送历史 / 队列"), b ->
+                MinecraftClient.getInstance().setScreen(new SmtpHistoryScreen(this)))
+                .dimensions(px + 20, py + 228, 180, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("§9入队测试(重试)"), b -> queueTest())
+                .dimensions(px + 210, py + 228, 100, 20).build());
     }
 
     private TextFieldWidget field(int x, int y, int w, String value) {
@@ -109,6 +115,14 @@ public final class SmtpConfigScreen extends Screen {
         status = Text.literal("§7正在发送测试邮件…");
     }
 
+    /** 1.1-alpha2: 入队测试（失败自动重试，可在历史页查看）。 */
+    private void queueTest() {
+        save();
+        String body = "这是一封来自 SMTP Server API Addon 的队列测试邮件。";
+        com.owner.smtpapi.SendRecord rec = SmtpApi.enqueue(SmtpConfig.recipient, "SSAA 队列测试", body);
+        status = Text.literal("§a已入队 #" + rec.id + "（失败自动重试 " + SmtpConfig.queueMaxRetries + " 次）");
+    }
+
     private static int parseInt(String v, int def) {
         try { return Integer.parseInt(v.trim()); } catch (Exception e) { return def; }
     }
@@ -129,9 +143,9 @@ public final class SmtpConfigScreen extends Screen {
         label(ctx, "发件人(可空)", py + 172);
 
         super.render(ctx, mouseX, mouseY, delta);
-        ctx.drawCenteredTextWithShadow(textRenderer, status, width / 2, py + 232, 0xFFFFFF);
+        ctx.drawCenteredTextWithShadow(textRenderer, status, width / 2, py + 256, 0xFFFFFF);
         ctx.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("§8P 键打开 · 密码不写入日志"), width / 2, py + 262, 0x888888);
+                Text.literal("§8P 键打开 · 密码不写入日志 · API v" + SmtpApi.API_VERSION), width / 2, py + 290, 0x888888);
     }
 
     private void label(DrawContext ctx, String s, int y) {

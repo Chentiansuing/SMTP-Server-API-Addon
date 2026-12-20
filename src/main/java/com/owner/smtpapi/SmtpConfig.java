@@ -31,6 +31,14 @@ public final class SmtpConfig {
     /** 连接/读取超时（毫秒） */
     public static int timeoutMs = 10000;
 
+    // ——— 1.1-alpha2: 队列与重试 ———
+    /** 队列最大重试次数（含首次） */
+    public static int queueMaxRetries = 3;
+    /** 队列两次发送最小间隔（毫秒），防速率限制 */
+    public static int queueCooldownMs = 1500;
+    /** 历史记录最多保留条数 */
+    public static int queueMaxHistory = 50;
+
     private static final Path CONFIG_PATH = Paths.get("config", "smtp-api.properties");
 
     public static void load() {
@@ -51,6 +59,9 @@ public final class SmtpConfig {
             if (smtpFrom.isEmpty()) smtpFrom = smtpUser;
             smtpSsl = Boolean.parseBoolean(p.getProperty("smtp.ssl", "true"));
             timeoutMs = parseInt(p.getProperty("timeout.ms"), 10000);
+            queueMaxRetries = Math.max(1, parseInt(p.getProperty("queue.max.retries"), 3));
+            queueCooldownMs = Math.max(0, parseInt(p.getProperty("queue.cooldown.ms"), 1500));
+            queueMaxHistory = Math.max(1, parseInt(p.getProperty("queue.max.history"), 50));
             save(); // 写回默认模板
         } catch (Exception e) {
             System.err.println("[SMTP API] config load failed: " + e.getMessage());
@@ -70,6 +81,9 @@ public final class SmtpConfig {
             p.setProperty("smtp.from", smtpFrom);
             p.setProperty("smtp.ssl", String.valueOf(smtpSsl));
             p.setProperty("timeout.ms", String.valueOf(timeoutMs));
+            p.setProperty("queue.max.retries", String.valueOf(queueMaxRetries));
+            p.setProperty("queue.cooldown.ms", String.valueOf(queueCooldownMs));
+            p.setProperty("queue.max.history", String.valueOf(queueMaxHistory));
             try (Writer w = Files.newBufferedWriter(CONFIG_PATH, StandardCharsets.UTF_8)) {
                 p.store(w, "SMTP Server API Addon config | mode=formsubmit|smtp");
             }

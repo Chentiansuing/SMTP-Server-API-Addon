@@ -5,20 +5,39 @@
 ## 特性
 
 - **双通道可切换**：`formsubmit`（免密中继，默认）/ 标准 SMTP（SSL 465 / STARTTLS 587）。
-- **1.1-alpha1 新增：游戏内配置界面（P 键）**：可视化切换通道、填服务器/账号/授权码、一键测试发送，无需手改 properties。
-- **1.1-alpha1 新增：多邮箱服务商预设**：网易 163/yeah.net/126、QQ、Gmail、Outlook、腾讯企业邮，一键填入 host/port/ssl。
+- **游戏内配置界面（P 键）**：可视化切换通道、填服务器/账号/授权码、一键测试发送，无需手改 properties。
+- **多邮箱服务商预设**：网易 163/yeah.net/126、QQ、Gmail、Outlook、腾讯企业邮，一键填入 host/port/ssl。
+- **1.1-alpha2 新增：富邮件**：多收件人（To/Cc/Bcc）、HTML 正文、附件（MIME multipart）、优先级。
+- **1.1-alpha2 新增：邮件模板**：内置反馈/崩溃报告/通用/空白模板，`{{变量}}` 占位符替换。
+- **1.1-alpha2 新增：持久化发送队列**：失败按指数退避自动重试（可配次数），历史 JSON 落盘，配置 GUI 内可查看历史/队列。
+- **1.1-alpha2 新增：速率限制**：队列两次发送最小间隔可配，避免触发服务商限流。
 - **异步发送**：守护线程执行，永不阻塞游戏主线程。
 - **零重依赖**：只用 JDK HttpClient + 手写 SMTP 协议（配置 GUI 需 Fabric API）。
-- **安全**：凭据绝不打印、不写日志；密码框遮蔽显示。
+- **安全**：凭据绝不打印、不写日志；密码框遮蔽显示，历史不含凭据。
 
 ## 接入方式
 
 ```java
+// 经典接口（1.0 起，完全兼容）
 SmtpApi.send("someone@example.com", "标题", "正文",
     (ok, msg) -> System.out.println(ok ? "sent" : "failed"));
+
+// 1.1 富邮件：多收件人 / CC / 附件
+MailMessage m = new MailMessage("a@x.com", "标题", "正文")
+    .cc("b@x.com").attach("log.txt", logBytes);
+SmtpApi.send(m);
+
+// 1.1 模板
+MailMessage t = MailTemplate.render(MailTemplate.BUG_REPORT,
+    Map.of("mod", "SCT", "version", "1.3", "detail", "启动崩溃"));
+SmtpApi.send(t);
+
+// 1.1 队列（失败自动重试，可查历史）
+SendRecord rec = SmtpApi.enqueue(m);
+List<SendRecord> history = SmtpApi.getHistory();
 ```
 
-无回调简化版：`SmtpApi.send(to, subject, body)`。
+无回调简化版：`SmtpApi.send(to, subject, body)`。API 版本见 `SmtpApi.API_VERSION`（当前 `1.1`）。
 
 ## 配置
 
@@ -31,8 +50,11 @@ SmtpApi.send("someone@example.com", "标题", "正文",
 | `smtp.host` / `smtp.port` / `smtp.ssl` | 网易 465 SSL | 由服务商预设一键填入 |
 | `smtp.user` / `smtp.password` | 空 | 账号 / 授权码 |
 | `smtp.from` | 空（同 user） | 发件人 |
+| `queue.max.retries` | `3` | 队列最大重试次数（指数退避） |
+| `queue.cooldown.ms` | `1500` | 队列两次发送最小间隔 |
+| `queue.max.history` | `50` | 历史最多保留条数 |
 
-FormSubmit 模式需收件人先在 formsubmit.co 验证一次。
+FormSubmit 模式需收件人先在 formsubmit.co 验证一次。历史保存在 `config/smtp-history.json`，队列保存在 `config/smtp-queue.json`。
 
 ## 兼容
 

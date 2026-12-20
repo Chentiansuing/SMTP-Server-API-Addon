@@ -7,7 +7,11 @@ public final class SmtpApiMod implements ModInitializer {
     @Override
     public void onInitialize() {
         SmtpConfig.load();
+        // 1.1-alpha2: 加载历史 + 启动队列 worker（失败自动重试）
+        MailQueue.instance().loadHistory();
+        MailQueue.instance().ensureWorker();
         System.out.println("[SMTP API] SmtpApi v" + SmtpApi.API_VERSION
-                + " ready, mode=" + SmtpConfig.mode + ", recipient=" + SmtpConfig.recipient);
+                + " ready, mode=" + SmtpConfig.mode + ", recipient=" + SmtpConfig.recipient
+                + ", maxRetries=" + SmtpConfig.queueMaxRetries);
     }
 }
