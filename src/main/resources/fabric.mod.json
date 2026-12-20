@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "smtpserverapiaddon",
+  "version": "${version}",
+  "name": "SMTP Server API Addon",
+  "description": "前置库模组：为其他模组提供异步邮件发送 API（FormSubmit 免密中继 / 标准 SMTP 双通道可切换）。",
+  "authors": [ "Owner" ],
+  "contact": {},
+  "license": "Apache-2.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": [ "com.owner.smtpapi.SmtpApiMod" ]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17"
+  }
+}
