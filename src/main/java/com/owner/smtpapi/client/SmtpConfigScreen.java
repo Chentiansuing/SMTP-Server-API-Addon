@@ -64,6 +64,8 @@ public final class SmtpConfigScreen extends Screen {
                 .dimensions(px + 20, py + 228, 180, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("§9入队测试(重试)"), b -> queueTest())
                 .dimensions(px + 210, py + 228, 100, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("§d批量测试(3封)"), b -> batchTest())
+                .dimensions(px + 320, py + 228, 100, 20).build());
     }
 
     private TextFieldWidget field(int x, int y, int w, String value) {
@@ -108,6 +110,11 @@ public final class SmtpConfigScreen extends Screen {
 
     private void testSend() {
         save();
+        String issue = SmtpApi.checkConfig();
+        if (issue != null) {
+            status = Text.literal("§c配置自检失败: " + issue);
+            return;
+        }
         String body = "这是一封来自 SMTP Server API Addon 的测试邮件。";
         SmtpApi.send(SmtpConfig.recipient, "SSAA 测试邮件", body,
                 (ok, msg) -> MinecraftClient.getInstance().execute(() ->
@@ -121,6 +128,22 @@ public final class SmtpConfigScreen extends Screen {
         String body = "这是一封来自 SMTP Server API Addon 的队列测试邮件。";
         com.owner.smtpapi.SendRecord rec = SmtpApi.enqueue(SmtpConfig.recipient, "SSAA 队列测试", body);
         status = Text.literal("§a已入队 #" + rec.id + "（失败自动重试 " + SmtpConfig.queueMaxRetries + " 次）");
+    }
+
+    /** 1.1-alpha3: 模板批量发送测试（3 封个性化邮件，走队列限速）。 */
+    private void batchTest() {
+        save();
+        String issue = SmtpApi.checkConfig();
+        if (issue != null) {
+            status = Text.literal("§c配置自检失败: " + issue);
+            return;
+        }
+        java.util.List<java.util.Map<String, String>> vars = new java.util.ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            vars.add(java.util.Map.of("title", "SSAA 批量测试 #" + i, "message", "第 " + i + " 封个性化邮件"));
+        }
+        java.util.List<String> ids = SmtpApi.sendBatch(com.owner.smtpapi.MailTemplate.NOTIFY, vars, null);
+        status = Text.literal("§a已批量入队 " + ids.size() + " 封，可在历史页查看");
     }
 
     private static int parseInt(String v, int def) {
@@ -145,7 +168,7 @@ public final class SmtpConfigScreen extends Screen {
         super.render(ctx, mouseX, mouseY, delta);
         ctx.drawCenteredTextWithShadow(textRenderer, status, width / 2, py + 256, 0xFFFFFF);
         ctx.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("§8P 键打开 · 密码不写入日志 · API v" + SmtpApi.API_VERSION), width / 2, py + 290, 0x888888);
+                Text.literal("§8P 键打开 · 密码不写入日志 · API v" + SmtpApi.API_VERSION + "." + SmtpApi.API_REVISION), width / 2, py + 290, 0x888888);
     }
 
     private void label(DrawContext ctx, String s, int y) {

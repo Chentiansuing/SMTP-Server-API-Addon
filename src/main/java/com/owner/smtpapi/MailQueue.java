@@ -35,9 +35,15 @@ public final class MailQueue {
 
     /** 入队：返回一个 SendRecord 供调用方追踪。 */
     public SendRecord enqueue(MailMessage msg) {
+        return enqueue(msg, null);
+    }
+
+    /** 1.1-alpha3: 入队并注册终态回调（成功或失败重试耗尽时各调用一次）。 */
+    public SendRecord enqueue(MailMessage msg, SmtpApi.ResultCallback cb) {
         if (msg == null) msg = new MailMessage();
         if (msg.getAllRecipients().isEmpty()) msg.to(SmtpConfig.recipient);
         SendRecord rec = new SendRecord(String.join(",", msg.getTo()), msg.getSubject(), msg);
+        rec.callback = cb;
         synchronized (queue) { queue.addLast(rec); }
         saveQueue();
         ensureWorker();
@@ -92,6 +98,11 @@ public final class MailQueue {
             rec.error = ok ? "" : err;
             lastSendAt = System.currentTimeMillis();
 
+            // 1.1-alpha3: 终态回调（重试耗尽后触发；成功立即触发）
+            if (ok || rec.attempts >= SmtpConfig.queueMaxRetries) {
+                fireCallback(rec, ok);
+            }
+
             // 失败且未超重试次数 → 重新入队尾
             boolean requeue = !ok && rec.attempts < SmtpConfig.queueMaxRetries;
             synchronized (queue) {
@@ -108,6 +119,13 @@ public final class MailQueue {
     }
 
     private volatile long lastSendAt = 0;
+
+    private static void fireCallback(SendRecord rec, boolean ok) {
+        SmtpApi.ResultCallback cb = rec.callback;
+        if (cb == null) return;
+        rec.callback = null;
+        try { cb.onResult(ok, ok ? "sent" : rec.error); } catch (Exception ignored) {}
+    }
 
     private static long backoffDelay(int attempts) {
         // 1s, 2s, 4s, 8s ... 上限 60s
@@ -153,7 +171,8 @@ public final class MailQueue {
                   .append("\",\"subject\":\"").append(esc(r.subject))
                   .append("\",\"status\":\"").append(esc(r.status))
                   .append("\",\"attempts\":").append(r.attempts)
-                  .append(",\"error\":\"").append(esc(r.error)).append("\"}");
+                  .append(",\"body\":\"").append(esc(r.message == null ? "" : r.message.getBody()))
+                  .append("\",\"error\":\"").append(esc(r.error)).append("\"}");
             }
         }
         sb.append("\n]\n");
@@ -167,7 +186,8 @@ public final class MailQueue {
             int i = 0;
             for (SendRecord r : queue) {
                 if (i++ > 0) sb.append(",\n");
-                sb.append("  {\"to\":\"").append(esc(r.to))
+                sb.append("  {\"id\":\"").append(esc(r.id))
+                  .append("\",\"to\":\"").append(esc(r.to))
                   .append("\",\"subject\":\"").append(esc(r.subject))
                   .append("\",\"body\":\"").append(esc(r.message != null ? r.message.getBody() : ""))
                   .append("\",\"attempts\":").append(r.attempts).append("}");
@@ -175,6 +195,86 @@ public final class MailQueue {
         }
         sb.append("\n]\n");
         write(QUEUE_PATH, sb.toString());
+    }
+
+    /** 1.1-alpha3: restore pending queue from disk (body and retry count included). */
+    public void loadQueue() {
+        String raw = read(QUEUE_PATH);
+        if (raw == null || raw.isBlank()) return;
+        int idx = 0;
+        int restored = 0;
+        while ((idx = raw.indexOf('{', idx)) >= 0) {
+            int end = raw.indexOf('}', idx);
+            if (end < 0) break;
+            String obj = raw.substring(idx + 1, end);
+            String id = field(obj, "id");
+            String to = field(obj, "to");
+            String subject = field(obj, "subject");
+            String body = field(obj, "body");
+            String attempts = field(obj, "attempts");
+            if (to == null || to.isEmpty()) { idx = end + 1; continue; }
+            MailMessage msg = new MailMessage(to, subject == null ? "" : subject, body == null ? "" : body);
+            SendRecord rec = new SendRecord(to, msg.getSubject(), msg);
+            if (id != null && !id.isEmpty()) rec.id = id;
+            try { rec.attempts = Integer.parseInt(attempts); } catch (Exception ignored) {}
+            rec.status = SendRecord.Status.PENDING.name();
+            synchronized (queue) { queue.addLast(rec); }
+            restored++;
+            idx = end + 1;
+        }
+        if (restored > 0) saveQueue();
+    }
+
+    /** 1.1-alpha3: find a record by its 8-char id. */
+    public SendRecord findById(String id) {
+        if (id == null) return null;
+        synchronized (queue) {
+            for (SendRecord r : queue) if (r.id.equals(id)) return r;
+        }
+        synchronized (history) {
+            for (SendRecord r : history) if (r.id.equals(id)) return r;
+        }
+        return null;
+    }
+
+    /** 1.1-alpha3: re-enqueue failed/interrupted records (each once). */
+    public int retryFailed() {
+        int n = 0;
+        synchronized (history) {
+            for (SendRecord r : history) {
+                if (!r.retryable) continue;
+                SendRecord.Status st = r.statusEnum();
+                if (st != SendRecord.Status.FAILED && st != SendRecord.Status.RETRYING) continue;
+                if (r.message == null) continue;
+                enqueue(r.message, r.callback);
+                r.retryable = false;
+                n++;
+            }
+        }
+        if (n > 0) saveHistory();
+        return n;
+    }
+
+    /** 1.1-alpha3: stats [sent, failed, pending, retrying]. */
+    public int[] stats() {
+        int[] out = new int[4];
+        synchronized (history) {
+            for (SendRecord r : history) {
+                switch (r.statusEnum()) {
+                    case SENT: out[0]++; break;
+                    case FAILED: out[1]++; break;
+                    case PENDING: out[2]++; break;
+                    case RETRYING: out[3]++; break;
+                }
+            }
+        }
+        synchronized (queue) {
+            for (SendRecord r : queue) {
+                if (r.statusEnum() == SendRecord.Status.RETRYING) out[3]++;
+                else out[2]++;
+            }
+        }
+        return out;
     }
 
     public void loadHistory() {
@@ -193,7 +293,9 @@ public final class MailQueue {
             String attempts = field(obj, "attempts");
             String error = field(obj, "error");
             String time = field(obj, "time");
-            SendRecord r = new SendRecord(to, subject);
+            String body = field(obj, "body");
+            SendRecord r = new SendRecord(to, subject, new MailMessage(to, subject, body == null ? "" : body));
+            if (id != null && !id.isEmpty()) r.id = id;
             r.status = status == null ? SendRecord.Status.FAILED.name() : status;
             r.error = error == null ? "" : error;
             try { r.attempts = Integer.parseInt(attempts); } catch (Exception ignored) {}

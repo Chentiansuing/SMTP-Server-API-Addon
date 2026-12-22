@@ -38,6 +38,8 @@ public final class SmtpConfig {
     public static int queueCooldownMs = 1500;
     /** 历史记录最多保留条数 */
     public static int queueMaxHistory = 50;
+    /** 1.1-alpha3: 启动时是否恢复磁盘上的待发队列 */
+    public static boolean queueRestore = true;
 
     private static final Path CONFIG_PATH = Paths.get("config", "smtp-api.properties");
 
@@ -62,6 +64,7 @@ public final class SmtpConfig {
             queueMaxRetries = Math.max(1, parseInt(p.getProperty("queue.max.retries"), 3));
             queueCooldownMs = Math.max(0, parseInt(p.getProperty("queue.cooldown.ms"), 1500));
             queueMaxHistory = Math.max(1, parseInt(p.getProperty("queue.max.history"), 50));
+            queueRestore = Boolean.parseBoolean(p.getProperty("queue.restore", "true"));
             save(); // 写回默认模板
         } catch (Exception e) {
             System.err.println("[SMTP API] config load failed: " + e.getMessage());
@@ -84,6 +87,7 @@ public final class SmtpConfig {
             p.setProperty("queue.max.retries", String.valueOf(queueMaxRetries));
             p.setProperty("queue.cooldown.ms", String.valueOf(queueCooldownMs));
             p.setProperty("queue.max.history", String.valueOf(queueMaxHistory));
+            p.setProperty("queue.restore", String.valueOf(queueRestore));
             try (Writer w = Files.newBufferedWriter(CONFIG_PATH, StandardCharsets.UTF_8)) {
                 p.store(w, "SMTP Server API Addon config | mode=formsubmit|smtp");
             }

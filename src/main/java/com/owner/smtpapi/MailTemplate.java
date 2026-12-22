@@ -79,6 +79,46 @@ public final class MailTemplate {
         return m;
     }
 
+    /** 1.1-alpha3: 批量渲染（每个变量表一封邮件），供 SmtpApi.sendBatch 使用。 */
+    public static java.util.List<MailMessage> renderBatch(MailTemplate t,
+            java.util.List<java.util.Map<String, String>> varsList, String... extraTo) {
+        java.util.List<MailMessage> out = new java.util.ArrayList<>();
+        if (varsList == null) return out;
+        for (java.util.Map<String, String> vars : varsList) out.add(render(t, vars, extraTo));
+        return out;
+    }
+
+    /** 1.1-alpha3: HTML 安全替换。{{key}} 自动转义，{{{key}}} 保留原文。 */
+    public static String replaceEscaped(String text, java.util.Map<String, String> vars) {
+        if (text == null || text.isEmpty()) return "";
+        java.util.Map<String, String> v = vars == null ? new LinkedHashMap<>() : vars;
+        StringBuilder sb = new StringBuilder(text.length() + 64);
+        int i = 0;
+        while (i < text.length()) {
+            int open = text.indexOf("{{", i);
+            if (open < 0) { sb.append(text, i, text.length()); break; }
+            boolean raw = open + 2 < text.length() && text.charAt(open + 2) == '{';
+            String closeToken = raw ? "}}}" : "}}";
+            int keyStart = open + (raw ? 3 : 2);
+            int close = text.indexOf(closeToken, keyStart);
+            if (close < 0) { sb.append(text, i, text.length()); break; }
+            sb.append(text, i, open);
+            String key = text.substring(keyStart, close).trim();
+            String value = v.get(key);
+            if (value != null) sb.append(raw ? value : htmlEscape(value));
+            else sb.append(text, open, close + closeToken.length());
+            i = close + closeToken.length();
+        }
+        return sb.toString();
+    }
+
+    /** HTML 文本转义（&amp; &lt; &gt; &quot; &#39;）。 */
+    public static String htmlEscape(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
     /** 替换 {{key}}，未提供的变量原样保留。 */
     public static String replace(String text, Map<String, String> vars) {
         if (text == null || text.isEmpty()) return "";

@@ -11,6 +11,10 @@
 - **1.1-alpha2 新增：邮件模板**：内置反馈/崩溃报告/通用/空白模板，`{{变量}}` 占位符替换。
 - **1.1-alpha2 新增：持久化发送队列**：失败按指数退避自动重试（可配次数），历史 JSON 落盘，配置 GUI 内可查看历史/队列。
 - **1.1-alpha2 新增：速率限制**：队列两次发送最小间隔可配，避免触发服务商限流。
+- **1.1-alpha3 新增：SMTP 协议健壮性**：校验每一步回复码（220/250/334/235/354/221）并解析多行回复，4xx/5xx 不再被当成成功；信封地址拒绝 CRLF 注入。
+- **1.1-alpha3 新增：批量与回调**：`sendBulk` / `sendBatch` 批量入队（受队列限速），`enqueue(msg, callback)` 提供终态回调，`getStatus(id)` 查单封状态。
+- **1.1-alpha3 新增：队列重启恢复**：磁盘队列含正文/重试次数/记录 ID，重启后自动继续发送；失败记录可一键重试并统计成功/失败/待发/重试中。
+- **1.1-alpha3 新增：模板安全与批处理**：`{{变量}}` 自动 HTML 转义、`{{{变量}}}` 输出原文、`renderBatch` 批量个性化渲染；配置自检 `checkConfig()`。
 - **异步发送**：守护线程执行，永不阻塞游戏主线程。
 - **零重依赖**：只用 JDK HttpClient + 手写 SMTP 协议（配置 GUI 需 Fabric API）。
 - **安全**：凭据绝不打印、不写日志；密码框遮蔽显示，历史不含凭据。
@@ -35,9 +39,17 @@ SmtpApi.send(t);
 // 1.1 队列（失败自动重试，可查历史）
 SendRecord rec = SmtpApi.enqueue(m);
 List<SendRecord> history = SmtpApi.getHistory();
+
+// 1.1-alpha3 批量模板 + 终态回调 + 状态追踪
+List<String> ids = SmtpApi.sendBatch(MailTemplate.NOTIFY,
+    List.of(Map.of("title", "A"), Map.of("title", "B")),
+    (ok, msg) -> System.out.println(ok ? "sent" : "failed"));
+SendRecord one = SmtpApi.getStatus(ids.get(0));
+int[] stats = SmtpApi.getStats();      // [sent, failed, pending, retrying]
+String issue = SmtpApi.checkConfig();  // null = 配置可用
 ```
 
-无回调简化版：`SmtpApi.send(to, subject, body)`。API 版本见 `SmtpApi.API_VERSION`（当前 `1.1`）。
+无回调简化版：`SmtpApi.send(to, subject, body)`。API 版本见 `SmtpApi.API_VERSION`（当前 `1.1`）、修订号 `SmtpApi.API_REVISION`（alpha3 = `3`）。
 
 ## 配置
 
@@ -53,8 +65,9 @@ List<SendRecord> history = SmtpApi.getHistory();
 | `queue.max.retries` | `3` | 队列最大重试次数（指数退避） |
 | `queue.cooldown.ms` | `1500` | 队列两次发送最小间隔 |
 | `queue.max.history` | `50` | 历史最多保留条数 |
+| `queue.restore` | `true` | 启动时恢复磁盘上未发送的队列（alpha3） |
 
-FormSubmit 模式需收件人先在 formsubmit.co 验证一次。历史保存在 `config/smtp-history.json`，队列保存在 `config/smtp-queue.json`。
+FormSubmit 模式需收件人先在 formsubmit.co 验证一次。历史保存在 `config/smtp-history.json`，队列保存在 `config/smtp-queue.json`（alpha3 起含正文与记录 ID，可跨重启续发）。
 
 ## 兼容
 

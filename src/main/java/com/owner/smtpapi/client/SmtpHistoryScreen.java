@@ -39,16 +39,20 @@ public final class SmtpHistoryScreen extends Screen {
 
         upBtn = addDrawableChild(ButtonWidget.builder(Text.literal("▲ 上翻"), b -> {
             scroll = Math.max(0, scroll - 5);
-        }).dimensions(px + 20, py + H - 30, 80, 20).build());
+        }).dimensions(px + 20, py + H - 30, 75, 20).build());
         downBtn = addDrawableChild(ButtonWidget.builder(Text.literal("▼ 下翻"), b -> {
             scroll += 5;
-        }).dimensions(px + 110, py + H - 30, 80, 20).build());
+        }).dimensions(px + 100, py + H - 30, 75, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("§a重试失败"), b -> {
+            int n = SmtpApi.retryFailed();
+            if (n > 0) scroll = 0;
+        }).dimensions(px + 180, py + H - 30, 85, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("§c清空历史"), b -> {
             SmtpApi.clearHistory(); scroll = 0;
-        }).dimensions(px + 200, py + H - 30, 100, 20).build());
+        }).dimensions(px + 270, py + H - 30, 80, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("§7返回"), b ->
                 MinecraftClient.getInstance().setScreen(parent))
-                .dimensions(px + 310, py + H - 30, 80, 20).build());
+                .dimensions(px + 355, py + H - 30, 80, 20).build());
     }
 
     @Override
@@ -63,8 +67,9 @@ public final class SmtpHistoryScreen extends Screen {
         List<SendRecord> pending = q.getPending();
 
         ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, py + 8, 0xFFFFFF);
+        int[] st = q.stats();
         ctx.drawTextWithShadow(textRenderer,
-                Text.literal("§e历史 " + history.size() + " 条  §7待发送 " + pending.size() + " 条"),
+                Text.literal("§a成功 " + st[0] + " §c失败 " + st[1] + " §7待发 " + st[2] + " §e重试中 " + st[3]),
                 px + 16, py + 24, 0xFFFFFF);
 
         int rowY = py + 40;

@@ -106,37 +106,39 @@ final class SmtpSender {
             BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
 
-            readReply(in);                       // 220 greeting
-            sendCmd(out, "EHLO smtpserverapi");  // 250
-            readReply(in);
+            expect(in, 220);
+            sendCmd(out, "EHLO smtpserverapi");
+            expect(in, 250);
 
             if (!SmtpConfig.smtpSsl) {
                 sendCmd(out, "STARTTLS");
-                readReply(in);
+                expect(in, 220);
                 socket = sslFactory.createSocket(socket, SmtpConfig.smtpHost, SmtpConfig.smtpPort, true);
                 socket.setSoTimeout(SmtpConfig.timeoutMs);
                 in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
                 out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
                 sendCmd(out, "EHLO smtpserverapi");
-                readReply(in);
+                expect(in, 250);
             }
 
             sendCmd(out, "AUTH LOGIN");
-            readReply(in);
+            expect(in, 334);
             sendCmd(out, b64(SmtpConfig.smtpUser));
-            readReply(in);
+            expect(in, 334);
             sendCmd(out, b64(SmtpConfig.smtpPassword));
-            readReply(in);
+            expect(in, 235);
 
+            safeAddress(from);
             sendCmd(out, "MAIL FROM:<" + from + ">");
-            readReply(in);
+            expect(in, 250);
             // 所有收件人（To/Cc/Bcc）逐个 RCPT
             for (String rcpt : m.getAllRecipients()) {
+                safeAddress(rcpt);
                 sendCmd(out, "RCPT TO:<" + rcpt + ">");
-                readReply(in);
+                expect(in, 250, 251);
             }
             sendCmd(out, "DATA");
-            readReply(in);
+            expect(in, 354);
 
             // RFC 5322 邮件头
             out.write("From: " + from + "\r\n");
@@ -190,9 +192,9 @@ final class SmtpSender {
             }
             out.write(".\r\n");
             out.flush();
-            readReply(in);
+            expect(in, 250);
 
-            sendCmd(out, "QUIT");
+            try { sendCmd(out, "QUIT"); expect(in, 221); } catch (Exception ignored) {}
         } finally {
             try { socket.close(); } catch (Exception ignored) {}
         }
@@ -223,10 +225,42 @@ final class SmtpSender {
         out.flush();
     }
 
-    private static String readReply(BufferedReader in) throws IOException {
+    /** Read a full SMTP reply (multi-line 250-...); returns the final line. */
+    static String readReply(BufferedReader in) throws IOException {
         String line = in.readLine();
         if (line == null) throw new IOException("SMTP connection closed");
-        return line;
+        String last = line;
+        while (last.length() >= 4 && last.charAt(3) == '-' && Character.isDigit(last.charAt(0))) {
+            last = in.readLine();
+            if (last == null) throw new IOException("SMTP connection closed mid-reply");
+        }
+        return last;
+    }
+
+    /** Parse the 3-digit SMTP status code; -1 when malformed. */
+    static int replyCode(String line) {
+        if (line == null || line.length() < 3) return -1;
+        try { return Integer.parseInt(line.substring(0, 3)); }
+        catch (Exception e) { return -1; }
+    }
+
+    private static void expect(BufferedReader in, int code) throws IOException {
+        expect(in, code, code);
+    }
+
+    private static void expect(BufferedReader in, int code, int alt) throws IOException {
+        String reply = readReply(in);
+        int got = replyCode(reply);
+        if (got != code && got != alt) {
+            throw new IOException("SMTP expected " + code + ", got " + (got < 0 ? "invalid reply" : String.valueOf(got)));
+        }
+    }
+
+    /** Reject CRLF injection in envelope addresses. */
+    private static void safeAddress(String a) throws IOException {
+        if (a == null || a.isBlank() || a.indexOf('\r') >= 0 || a.indexOf('\n') >= 0) {
+            throw new IOException("invalid SMTP address");
+        }
     }
 
     private SmtpSender() {}

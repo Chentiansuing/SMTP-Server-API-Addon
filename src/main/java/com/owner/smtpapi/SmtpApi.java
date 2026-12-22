@@ -42,6 +42,8 @@ public final class SmtpApi {
     public static final String MOD_ID = "smtpserverapiaddon";
     /** API 版本：1.1（1.1-alpha2 起） */
     public static final String API_VERSION = "1.1";
+    /** 1.1 内部修订号：alpha3 = 3（批量/回调/状态追踪/队列恢复；旧接口不变） */
+    public static final String API_REVISION = "3";
 
     private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "SMTP-API-Worker");
@@ -107,6 +109,55 @@ public final class SmtpApi {
     /** 入队发送（纯文本）。 */
     public static SendRecord enqueue(String to, String subject, String body) {
         return enqueue(new MailMessage(to, subject, body));
+    }
+
+    /** 1.1-alpha3: 入队并注册终态回调（成功或重试耗尽各调用一次）。 */
+    public static SendRecord enqueue(MailMessage msg, ResultCallback callback) {
+        return queue().enqueue(msg, callback);
+    }
+
+    /** 1.1-alpha3: 批量入队富邮件，返回记录 ID 列表（按队列速率限制逐封发送）。 */
+    public static java.util.List<String> sendBulk(java.util.List<MailMessage> messages, ResultCallback callback) {
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        if (messages == null) return ids;
+        for (MailMessage msg : messages) ids.add(enqueue(msg, callback).id);
+        return ids;
+    }
+
+    /** 1.1-alpha3: 模板批量渲染并发送（每个变量表生成一封个性化邮件）。 */
+    public static java.util.List<String> sendBatch(MailTemplate template,
+            java.util.List<java.util.Map<String, String>> varsList, ResultCallback callback) {
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        if (varsList == null) return ids;
+        for (java.util.Map<String, String> vars : varsList) {
+            ids.add(enqueue(MailTemplate.render(template, vars), callback).id);
+        }
+        return ids;
+    }
+
+    /** 1.1-alpha3: 按记录 ID 查询当前状态（队列或历史）。 */
+    public static SendRecord getStatus(String id) { return queue().findById(id); }
+
+    /** 1.1-alpha3: 重试失败记录，返回重新入队条数。 */
+    public static int retryFailed() { return queue().retryFailed(); }
+
+    /** 1.1-alpha3: 统计 [sent, failed, pending, retrying]。 */
+    public static int[] getStats() { return queue().stats(); }
+
+    /** 1.1-alpha3: 配置自检；返回 null 表示可用，否则为问题描述。 */
+    public static String checkConfig() {
+        if (!"formsubmit".equals(SmtpConfig.mode) && !"smtp".equals(SmtpConfig.mode)) {
+            return "unknown mode: " + SmtpConfig.mode;
+        }
+        if ("smtp".equals(SmtpConfig.mode)) {
+            if (SmtpConfig.smtpUser.isEmpty() || SmtpConfig.smtpPassword.isEmpty()) {
+                return "smtp.user / smtp.password missing";
+            }
+            if (SmtpConfig.smtpPort <= 0 || SmtpConfig.smtpPort > 65535) return "invalid smtp.port";
+        } else if (SmtpConfig.recipient.isBlank()) {
+            return "recipient missing";
+        }
+        return null;
     }
 
     /** 获取发送历史（ newest-first，不含凭据）。 */

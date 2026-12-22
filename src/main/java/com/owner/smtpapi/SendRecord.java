@@ -13,7 +13,7 @@ import java.util.UUID;
 public final class SendRecord {
     public enum Status { PENDING, SENT, FAILED, RETRYING }
 
-    public final String id;
+    public String id; // 1.1-alpha3: 非 final，便于从磁盘恢复原 ID
     public long createdAt; // loadHistory 反序列化时需要重设
     public final String to;
     public final String subject;
@@ -25,6 +25,12 @@ public final class SendRecord {
     // 序列化用的完整消息内容（队列重发需要）
     // 不落盘到公开历史，仅内存队列持有
     transient MailMessage message;
+
+    /** 1.1-alpha3: 终态回调（仅内存，不序列化），队列在发送完成时调用一次。 */
+    transient SmtpApi.ResultCallback callback;
+
+    /** 1.1-alpha3: 是否允许从失败历史重试（默认允许）。 */
+    public boolean retryable = true;
 
     public SendRecord(String to, String subject) {
         this.id = UUID.randomUUID().toString().substring(0, 8);
