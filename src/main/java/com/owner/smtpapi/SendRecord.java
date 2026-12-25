@@ -32,6 +32,12 @@ public final class SendRecord {
     /** 1.1-alpha3: 是否允许从失败历史重试（默认允许）。 */
     public boolean retryable = true;
 
+    /** 1.1-beta1: 永久失败标记（535/550 等，不再自动重试）。 */
+    public boolean permanentFailure = false;
+
+    /** 1.1-beta1: 最近一次异常（仅内存，供队列做永久失败判定）。 */
+    transient Exception lastException;
+
     public SendRecord(String to, String subject) {
         this.id = UUID.randomUUID().toString().substring(0, 8);
         this.createdAt = System.currentTimeMillis();

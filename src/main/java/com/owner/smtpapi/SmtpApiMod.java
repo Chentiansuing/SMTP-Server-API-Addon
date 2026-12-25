@@ -12,7 +12,9 @@ public final class SmtpApiMod implements ModInitializer {
         if (SmtpConfig.queueRestore) MailQueue.instance().loadQueue();
         MailQueue.instance().ensureWorker();
         System.out.println("[SMTP API] SmtpApi v" + SmtpApi.API_VERSION + "." + SmtpApi.API_REVISION
-                + " ready, mode=" + SmtpConfig.mode + ", recipient=" + SmtpConfig.recipient
+                + " (" + SmtpApi.API_STAGE + ") ready, mode=" + SmtpConfig.mode
+                + ", recipient=" + SmtpConfig.recipient
+                + ", auth=" + SmtpConfig.smtpAuthMechanism
                 + ", maxRetries=" + SmtpConfig.queueMaxRetries
                 + ", pending=" + MailQueue.instance().pendingCount());
     }

@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 public final class SmtpHistoryScreen extends Screen {
 
-    private static final int W = 460, H = 300;
+    private static final int W = 500, H = 315;
     private static final SimpleDateFormat FMT = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA);
 
     private final Screen parent;
@@ -46,13 +46,17 @@ public final class SmtpHistoryScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("§a重试失败"), b -> {
             int n = SmtpApi.retryFailed();
             if (n > 0) scroll = 0;
-        }).dimensions(px + 180, py + H - 30, 85, 20).build());
+        }).dimensions(px + 180, py + H - 30, 80, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("§e取消待发"), b -> {
+            List<SendRecord> pending = SmtpApi.getPending();
+            for (SendRecord r : pending) SmtpApi.cancel(r.id);
+        }).dimensions(px + 265, py + H - 30, 80, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("§c清空历史"), b -> {
             SmtpApi.clearHistory(); scroll = 0;
-        }).dimensions(px + 270, py + H - 30, 80, 20).build());
+        }).dimensions(px + 350, py + H - 30, 65, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("§7返回"), b ->
                 MinecraftClient.getInstance().setScreen(parent))
-                .dimensions(px + 355, py + H - 30, 80, 20).build());
+                .dimensions(px + 420, py + H - 30, 65, 20).build());
     }
 
     @Override
@@ -82,6 +86,8 @@ public final class SmtpHistoryScreen extends Screen {
             String color = statusColor(r);
             String time = FMT.format(new Date(r.createdAt));
             String line = "[" + r.id + "] " + time + "  " + r.status + "  x" + r.attempts
+                    + (r.permanentFailure ? " [PERM]" : "")
+                    + (r.error == null || r.error.isEmpty() ? "" : " " + r.error)
                     + "  " + trunc(r.to, 16) + "  " + trunc(r.subject, 14);
             ctx.drawTextWithShadow(textRenderer, color + line, px + 16, rowY + i * rowH, 0xFFFFFF);
         }

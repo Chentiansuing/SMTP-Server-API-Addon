@@ -42,8 +42,10 @@ public final class SmtpApi {
     public static final String MOD_ID = "smtpserverapiaddon";
     /** API 版本：1.1（1.1-alpha2 起） */
     public static final String API_VERSION = "1.1";
-    /** 1.1 内部修订号：alpha3 = 3（批量/回调/状态追踪/队列恢复；旧接口不变） */
-    public static final String API_REVISION = "3";
+    /** 1.1 内部修订号：alpha3 = 3；Beta 1 = 4（AUTH 协商/完整持久化/取消/失败分类；旧接口不变） */
+    public static final String API_REVISION = "4";
+    /** 发布阶段标签：Alpha 1..3 / Beta 1 */
+    public static final String API_STAGE = "Beta 1";
 
     private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "SMTP-API-Worker");
@@ -79,7 +81,7 @@ public final class SmtpApi {
                 SmtpSender.send(m);
                 ok = true;
             } catch (Exception e) {
-                status = e.getClass().getSimpleName();
+                status = SmtpSender.errorTag(e);
                 // 不打印异常详情，避免泄露 SMTP 凭据或服务器信息
             }
             if (callback != null) {
@@ -144,20 +146,46 @@ public final class SmtpApi {
     /** 1.1-alpha3: 统计 [sent, failed, pending, retrying]。 */
     public static int[] getStats() { return queue().stats(); }
 
-    /** 1.1-alpha3: 配置自检；返回 null 表示可用，否则为问题描述。 */
+    /** 1.1-beta1: 取消待发队列中的一封邮件（已发出/已进历史则不可取消）。 */
+    public static boolean cancel(String id) { return queue().cancel(id); }
+
+    /** 1.1-beta1: 等待队列清空（超时返回 false）。 */
+    public static boolean flush(long timeoutMs) { return queue().flush(timeoutMs); }
+
+    /** 1.1-beta1: 配置自检；返回 null 表示可用，否则为问题描述（不含凭据）。 */
     public static String checkConfig() {
         if (!"formsubmit".equals(SmtpConfig.mode) && !"smtp".equals(SmtpConfig.mode)) {
             return "unknown mode: " + SmtpConfig.mode;
         }
+        if (SmtpConfig.formsubmitMaxAttachmentBytes < 0 || SmtpConfig.queueMaxAttachmentBytes < 0) {
+            return "invalid attachment limit";
+        }
         if ("smtp".equals(SmtpConfig.mode)) {
-            if (SmtpConfig.smtpUser.isEmpty() || SmtpConfig.smtpPassword.isEmpty()) {
-                return "smtp.user / smtp.password missing";
+            String mech = SmtpConfig.smtpAuthMechanism;
+            if (!mech.equals("auto") && !mech.equals("plain") && !mech.equals("login") && !mech.equals("xoauth2")) {
+                return "unknown smtp.auth.mechanism: " + mech;
             }
+            if (mech.equals("xoauth2") && SmtpConfig.smtpOAuth2Token.isBlank()) {
+                return "smtp.oauth2.token missing";
+            }
+            if (SmtpConfig.smtpHost.isBlank()) return "smtp.host missing";
             if (SmtpConfig.smtpPort <= 0 || SmtpConfig.smtpPort > 65535) return "invalid smtp.port";
+            if (SmtpConfig.smtpUser.isEmpty()) return "smtp.user missing";
+            if (!mech.equals("xoauth2") && SmtpConfig.smtpPassword.isEmpty()) {
+                return "smtp.password missing";
+            }
         } else if (SmtpConfig.recipient.isBlank()) {
             return "recipient missing";
+        } else if (!looksLikeEmail(SmtpConfig.recipient)) {
+            return "invalid recipient address";
         }
         return null;
+    }
+
+    private static boolean looksLikeEmail(String s) {
+        int at = s.indexOf('@');
+        return at > 0 && at < s.length() - 1 && s.indexOf('\r') < 0 && s.indexOf('\n') < 0
+                && s.indexOf(' ', at) < 0;
     }
 
     /** 获取发送历史（ newest-first，不含凭据）。 */
